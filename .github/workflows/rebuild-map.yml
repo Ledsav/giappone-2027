@@ -1,0 +1,36 @@
+name: Rebuild map data
+
+# Run by hand (Actions > Rebuild map data > Run workflow) after changing
+# LEGS or the map areas in tools/build_geo.py. It rebuilds site/geo.json,
+# commits it, then starts the publish.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r tools/requirements.txt
+      - run: python tools/build_geo.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/check_trip.mjs
+      - name: Commit and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet site/geo.json; then echo "Map data unchanged"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Rebuild map data"
+          git push
+          gh workflow run pages.yml --ref "${GITHUB_REF_NAME}"
